@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>dodo - 할 일 플래너</title>
+<meta name="description" content="광고도 가입도 없이 PC 브라우저에서 쓰는 할 일 플래너.">
+<meta name="theme-color" content="#FAFAF8">
+<style>
+@font-face{font-family:P;src:url(fonts/sans-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:P;src:url(fonts/sans-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:P;src:url(fonts/sans-700.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:P;src:url(fonts/sans-800.woff2) format("woff2");font-weight:800;font-display:swap}
+
+/* Round 7 (design/generators/planner_v7.py): paper and ink, hairline rules, no shadows.
+   Colour only in the highlighter. Light + yellow until src/theme.ts writes the saved choice. */
+:root{--bg:#FAFAF8;--fg:#1B1B1A;--sub:#6E6D69;--dim:#8E8D88;--faint:#6E6D69;--band-top:48%;--band-top1:50%;--band-top2:46%;--band-bottom:0;--ring:#8E8D88;--dot:#E8C531;--fill:#EFEEE9;--rule:#E6E5E0;--rule2:#D6D5CF;--grid:#F1F0EC;
+  --hi:#FFE15A;--hir:255,225,90;--band:rgba(255,225,90,.7);--hi-text:#1B1B1A;--ink:#1B1B1A;--on-ink:#FAFAF8;
+  --sheet:#FFFFFF;--overlay:rgba(20,20,18,.28);--danger:#D2463E;--press:rgba(27,27,26,.04)}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);scroll-padding-bottom:96px}
+body{font-family:P,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased;
+  letter-spacing:-.2px;word-break:keep-all;overflow-wrap:break-word;min-height:100vh}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;cursor:pointer;letter-spacing:inherit;text-align:inherit;word-break:keep-all}
+button:focus-visible,input:focus-visible{outline:1.5px solid var(--fg);outline-offset:2px}
+.m{font-variant-numeric:tabular-nums;letter-spacing:0}
+kbd{font-variant-numeric:tabular-nums;font-size:11px;font-weight:400;min-width:19px;height:19px;padding:0 4px;display:inline-grid;place-items:center;border-radius:3px;
+  border:1px solid var(--rule2);color:var(--sub);line-height:1;letter-spacing:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* The highlighter band behind done text (planner_v7 .hl). */
+.hl{position:relative;z-index:0;white-space:nowrap;color:var(--hi-text)}
+:root{--rough:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'><path d='M2 2L98 0.5L99.5 5.5L98.5 10.5L100 15.5L98 19.5L3 20L0.5 15L2 10L0 5Z'/></svg>")}
+/* 7.1: a real pen covers the lower half of a word, with rough ends and a slightly different angle each time */
+.hl:before{content:"";position:absolute;z-index:-1;left:-3px;right:-3px;top:var(--band-top);bottom:var(--band-bottom);background:var(--band);transform:rotate(-.9deg);
+  -webkit-mask:var(--rough) 0 0/100% 100% no-repeat;mask:var(--rough) 0 0/100% 100% no-repeat;pointer-events:none}
+.t:nth-child(3n+2) .hl:before{transform:rotate(.5deg);left:-1px;right:-5px;top:var(--band-top1)}
+.t:nth-child(3n) .hl:before{transform:rotate(-.3deg);left:-4px;right:-2px;top:var(--band-top2)}
+/* dark label: a long title tilted .9deg lifts one end by ~3px and bares the tops of near-black glyphs;
+   keep the tilt small there */
+[data-mode=dark] .hl:before{transform:rotate(-.3deg)}[data-mode=dark] .t:nth-child(3n+2) .hl:before{transform:rotate(.2deg)}[data-mode=dark] .t:nth-child(3n) .hl:before{transform:rotate(-.15deg)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 14px;border-radius:3px;font-size:14px;font-weight:700}
+.btn.pri{background:var(--ink);color:var(--on-ink)}
+.btn.sec{background:var(--fill)}.btn.sec:hover{background:var(--rule)}
+
+/* ---- layout: month | today | key hints ---- */
+.page{position:relative;min-height:100vh;overflow-x:clip}
+.layout{display:grid;grid-template-columns:340px 560px 150px;grid-template-areas:"month today rail";column-gap:clamp(40px,4.5vw,72px);
+  justify-content:center;align-items:start;padding:48px 40px 40px}
+#today{grid-area:today;min-width:0}
+#month{grid-area:month;position:sticky;top:48px;min-width:0}
+.rail{grid-area:rail;position:sticky;top:62px}
+
+/* ---- header: big day number, month + weekday, photo square, gear ---- */
+.hd{display:flex;align-items:flex-start}
+.dd{font-weight:800;font-size:64px;letter-spacing:-3px;line-height:.9;flex:none}
+.dm{margin:5px 0 0 14px;flex:1;min-width:0}
+.dm .a{font-size:13.5px;color:var(--sub);display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:20px}
+.dm .b{font-size:19px;font-weight:700;margin-top:3px;letter-spacing:-.5px;line-height:1.3}
+.rel{color:var(--fg);font-weight:600}
+.back{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 3px 0 8px;font-size:12.5px;font-weight:600;color:var(--sub);border:1.2px solid var(--rule2);border-radius:3px}
+.back:hover{color:var(--fg);border-color:var(--fg)}
+.back kbd{height:16px;min-width:16px}
+.ph-wrap{position:relative;flex:none;margin:0 12px 0 10px}
+.slot{width:64px;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px dashed var(--rule2);color:var(--faint)}
+.slot span{font-size:10.5px}
+.slot.locked{display:none}
+.slot.open{border:1.5px solid var(--fg);color:var(--fg)}
+.slot.open:hover,body.dropping .slot.open{background:var(--press)}
+.slot.has{border:0}
+.slot .pic{display:block;width:64px;height:64px;background-position:center;background-size:cover}
+body.dropping .slot.has{outline:1.5px dashed var(--fg);outline-offset:3px}
+.ph-x{position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:3px;background:var(--bg);border:1.2px solid var(--rule2);display:grid;place-items:center;color:var(--sub);opacity:0}
+.ph-wrap:hover .ph-x,.ph-x:focus-visible{opacity:1}
+.ph-x:hover{color:var(--fg);border-color:var(--fg)}
+.gear{width:32px;height:32px;margin:0 -6px 0 0;display:grid;place-items:center;color:var(--sub);flex:none}
+.gear:hover{color:var(--fg)}
+
+/* ---- count, week ---- */
+.cn{display:flex;align-items:baseline;justify-content:space-between;padding:20px 2px 10px;border-bottom:1.5px solid var(--fg)}
+.cn .l{font-size:13.5px;color:var(--sub);font-weight:600}
+.cnt{font-size:13px;color:var(--sub)}
+.cnt b{font-weight:500;font-size:24px;color:var(--fg);letter-spacing:-.5px}
+#week{display:grid;grid-template-columns:repeat(7,1fr);padding:10px 0 7px;border-bottom:1px solid var(--rule)}
+#week button{display:flex;flex-direction:column;align-items:center;font-size:11.5px;color:var(--faint)}
+#week b{display:block;margin-top:4px;width:36px;height:30px;line-height:30px;text-align:center;font-size:16px;color:var(--sub);border-radius:3px}
+#week button:hover b{background:var(--press)}
+#week .on b,#week .on:hover b{background:var(--ink);color:var(--on-ink)}
+#week .is-today:not(.on) b{box-shadow:inset 0 0 0 1.2px var(--fg);color:var(--fg)}
+/* 7.2: a finished day gets the same pen stroke as a finished task; a partial day a dot */
+#week u{display:block;width:4px;height:4px;margin:5px auto 0;border-radius:2px}
+#week u.full{background:none}#week u.part{background:var(--dim)}
+#week b{position:relative;z-index:0}
+#week b.full:before{content:"";position:absolute;z-index:-1;left:4px;right:4px;top:16px;height:10px;background:var(--band);transform:rotate(-2deg);-webkit-mask:var(--rough) 0 0/100% 100% no-repeat;mask:var(--rough) 0 0/100% 100% no-repeat}
+#week .on b.full:before{display:none}
+/* 7.4 dark: the stroke covers the date like a label, the date turns near-black */
+[data-mode=dark] #week b.full:before{top:4px;height:21px}[data-mode=dark] #week b.full{color:var(--hi-text)}[data-mode=dark] #week .on b.full{color:var(--on-ink)}
+
+/* ---- leftovers, finished line ---- */
+.carry{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 2px;border-bottom:1px solid var(--rule);font-size:14px}
+.carry .n{color:var(--sub)}
+.carry .tx{flex:1;min-width:0;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.carry .tx b{color:var(--fg);font-weight:600;margin-right:7px}
+.carry .go{flex:none;font-weight:700;line-height:19px;border-bottom:1.5px solid var(--fg)}
+.fin{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;padding:14px 2px 13px 5px;border-bottom:1px solid var(--rule);font-size:13.5px;color:var(--sub)}
+.fin .hl{font-size:18px;font-weight:800;letter-spacing:-.6px}
+
+/* ---- list: category column on the left, rows on hairlines, circle at the right edge ---- */
+.grp{display:flex;border-bottom:1px solid var(--rule);padding:4px 0}
+.cat{width:84px;flex:none;padding:14px 0 12px 2px;position:relative}
+.cat b{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--sub)}
+.cat b:before{content:"";width:7px;height:7px;border-radius:4px;background:var(--dot);flex:none}
+.cat em{padding-left:13px}
+.cat em{display:block;font-style:normal;font-size:12px;color:var(--sub);margin-top:4px;font-variant-numeric:tabular-nums}
+.chadd{position:absolute;right:6px;top:10px;width:26px;height:26px;border-radius:3px;display:grid;place-items:center;color:var(--faint);opacity:0}
+.grp:hover .chadd,.chadd:focus-visible{opacity:1}
+.chadd:hover{color:var(--fg);background:var(--press)}
+.rows{flex:1;min-width:0}
+.t{display:flex;align-items:center;min-height:48px;padding:0 2px 0 16px;font-size:16px;letter-spacing:-.25px;position:relative}
+
+.t:hover{background:var(--press)}
+.t.sel{background:var(--grid);box-shadow:inset 2px 0 0 var(--fg)}
+.tt{flex:1;min-width:0;padding:12px 0;line-height:1.4}
+.tt .hl{display:inline-block;max-width:100%;white-space:normal}
+.t.cancel .tt{color:var(--faint);text-decoration:line-through;text-decoration-color:var(--rule2)}
+.meta{display:flex;align-items:center;gap:10px;margin:0 2px 0 10px;font-size:12px;color:var(--sub);flex:none}
+.meta:empty{display:none}
+.meta span{display:flex;align-items:center;gap:3px}
+.acts{display:none;gap:2px;margin-left:8px;flex:none}
+.t:hover .acts,.t.sel .acts{display:flex}
+.acts button{width:28px;height:28px;border-radius:3px;display:grid;place-items:center;color:var(--faint)}
+.acts button:hover{color:var(--fg);background:var(--press)}
+.ck{width:24px;height:24px;margin-left:12px;border-radius:12px;border:1.4px solid var(--ring);flex:none;display:grid;place-items:center;color:var(--fg)}
+.ck:hover,.t.done .ck{border-color:var(--fg)}
+.t.cancel .ck{border-style:dashed}
+.edit{flex:1;min-width:0;margin:7px 0;padding:6px 8px;font:inherit;font-size:16px;letter-spacing:inherit;color:var(--fg);background:var(--bg);border:1.2px solid var(--fg);border-radius:3px;outline:none}
+.empty{padding:26px 2px;border-bottom:1px solid var(--rule)}
+.empty b{display:block;font-size:15px;font-weight:600}
+.empty span{display:block;font-size:13px;color:var(--faint);margin-top:5px}
+
+/* ---- add bar: under the list, stays at the bottom of the screen while the list is long ---- */
+.addwrap{position:sticky;bottom:0;z-index:5;margin-top:28px;padding:12px 0 14px;background:var(--bg);border-top:1px solid var(--rule2)}
+.bar{display:flex;align-items:center;gap:12px;padding-left:2px}
+.field{flex:1;position:relative;height:40px;min-width:0}
+#add,#mirror{position:absolute;inset:0;font-family:inherit;font-size:16px;font-weight:400;line-height:40px;letter-spacing:-.25px;padding:0;border:0;white-space:pre;overflow:hidden}
+#add{width:100%;background:transparent;color:transparent;caret-color:var(--fg);outline:none}
+#add::selection{background:var(--band)}
+#mirror{color:var(--fg);pointer-events:none}
+#mirror .ph{color:var(--faint)}#mirror .ph .m{font-size:11.5px;margin-left:8px}
+#mirror mark{background:none;color:var(--fg);text-decoration:underline 1.5px;text-underline-offset:5px}
+#mirror mark.k-cat{color:var(--sub);text-decoration-style:dotted}
+.bar .kh{flex:none}
+.bar:focus-within .kh{visibility:hidden}
+.bar .add{width:40px;height:40px;border-radius:3px;background:var(--ink);color:var(--on-ink);display:grid;place-items:center;flex:none}
+#addmeta{display:none}
+#addmeta.on{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;padding:10px 0 0 2px}
+.cats,.read{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.read{gap:12px}
+.chip{display:inline-flex;align-items:center;height:26px;padding:0 9px;border-radius:3px;border:1.2px solid var(--rule2);font-size:13px;font-weight:600;color:var(--sub);white-space:nowrap}
+.chip:hover{color:var(--fg)}
+.chip.on{color:var(--fg);border-color:var(--fg)}
+.rd{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(--fg);white-space:nowrap}
+.rd svg{color:var(--sub)}
+.hint{font-size:12.5px;color:var(--faint)}
+
+/* ---- month ---- */
+.mh{display:flex;align-items:flex-end;gap:12px;padding:0 0 14px}
+.big{font-weight:800;font-size:64px;letter-spacing:-3px;line-height:.85;flex:none}
+.mh .s{flex:1;padding-bottom:1px}
+.mh .y{font-size:13px;color:var(--sub)}
+.mh .n{font-size:15px;font-weight:700;margin-top:3px}
+.mnav{display:flex;gap:2px;align-self:flex-start;margin-right:-6px}
+.mnav button{width:28px;height:28px;border-radius:3px;display:grid;place-items:center;color:var(--sub)}
+.mnav button:hover{background:var(--press);color:var(--fg)}
+#month .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;border-top:1.5px solid var(--fg);padding-top:2px}
+#month .grid .h{font-size:10.5px;color:var(--faint);padding:4px 0 3px 6px}
+#month .c{display:block;width:100%;height:62px;position:relative;background:var(--grid);overflow:hidden}
+#month button.c:hover{background:var(--press)}
+#month .c .n{position:absolute;left:6px;top:4px;font-size:11px;line-height:1.3;color:var(--sub);z-index:2}
+/* round 7.4: a finished day's photo fills its cell, the date in white with a shadow only; the user's own
+   photo is shown as taken (the mocks' film filter was for stock photos) */
+#month .c .pic{position:absolute;inset:0;background-position:center;background-size:cover}
+#month .c .pic+.n{color:#fff;font-weight:700;text-shadow:0 1px 4px rgba(0,0,0,.45)}
+#month .c .f{position:absolute;right:5px;bottom:4px;font-size:9.5px;color:var(--faint)}
+#month .c.fut .n{color:var(--faint)}
+#month .c.out{background:transparent}
+#month .c.today{box-shadow:inset 0 0 0 1.5px var(--fg)}
+#month .c.sel{outline:1.5px dashed var(--sub);outline-offset:-1.5px}
+.sum{margin:16px 2px 0;font-size:15px;line-height:1.55}
+[data-mode=dark] .sum .hl{margin:0 4px}  /* a label band inside a sentence must not touch the words beside it */
+.promise{margin:14px 2px 0;font-size:12px;line-height:1.6;color:var(--faint)}
+.mtools{display:none;margin-top:16px}
+.mtools .btn{height:32px;font-size:13px;font-weight:600;color:var(--sub)}
+
+/* ---- key hints ---- */
+.hints{list-style:none;display:flex;flex-direction:column;gap:11px;font-size:12.5px;color:var(--sub)}
+.hints li,.hints button{display:flex;align-items:center;gap:10px}
+.hints button:hover{color:var(--fg)}
+.hints .keys{display:flex;gap:3px;width:52px;flex:none}
+
+/* ---- settings ---- */
+.scrim{position:fixed;inset:0;background:var(--overlay);opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
+body.drawer-open .scrim{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:420px;max-width:100%;padding:18px 0 40px;background:var(--sheet);border-left:1px solid var(--rule2);
+  transform:translateX(102%);transition:transform .22s cubic-bezier(.2,.8,.2,1);z-index:21;overflow-y:auto;visibility:hidden}
+body.drawer-open .drawer{transform:none;visibility:visible}
+.dr-top{display:flex;justify-content:space-between;align-items:center;padding:0 24px;font-size:14px;color:var(--sub)}
+.dr-top .x{width:32px;height:32px;margin-right:-8px;border-radius:3px;display:grid;place-items:center;color:var(--sub)}
+.dr-top .x:hover{color:var(--fg);background:var(--press)}
+.drawer .ttl{padding:14px 24px 0;font-size:28px;font-weight:800;letter-spacing:-1px}
+.drawer .p{padding:6px 24px 0;font-size:13.5px;line-height:1.5;color:var(--sub)}
+.segc{display:flex;margin:16px 24px 0;border:1.2px solid var(--fg);border-radius:3px;overflow:hidden}
+.segc button{flex:1;text-align:center;font-size:13.5px;font-weight:600;line-height:34px}
+.segc button+button{border-left:1.2px solid var(--fg)}
+.segc .on{background:var(--ink);color:var(--on-ink)}
+.pens{margin-top:16px;border-top:1px solid var(--rule2)}
+.pr{border-bottom:1px solid var(--rule)}
+.prh{display:flex;align-items:center;width:100%;height:52px;padding:0 24px}
+.prh:hover{background:var(--press)}
+.prh .nm{width:92px;display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden}
+.prh .nm i{width:7px;height:7px;border-radius:4px;flex:none}
+.prh .sm{flex:1;font-size:16px;font-weight:600}
+.prh .cur{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--faint)}
+.sw{display:none;grid-template-columns:repeat(4,1fr);gap:12px 10px;padding:2px 24px 18px}
+.pr.open .sw{display:grid}
+.pr.own .sw{grid-template-columns:repeat(3,1fr)} /* 기본 + eight pens: 3 by 3, not 4+4+1 */
+.sw .s{display:flex;flex-direction:column;gap:6px;padding:5px;border-radius:3px;font-size:12px;color:var(--sub);text-align:left}
+.sw .s:hover{background:var(--press)}
+.sw .s.on{box-shadow:inset 0 0 0 1.2px var(--fg);color:var(--fg);font-weight:700}
+.sw .s i{display:block;height:18px;background:var(--c);-webkit-mask:var(--rough) 0 0/100% 100% no-repeat;mask:var(--rough) 0 0/100% 100% no-repeat}
+.sw .s span{display:flex;align-items:center;gap:3px}
+.sw .lk{color:var(--faint);display:inline-flex}
+.hx{position:relative;z-index:0;color:var(--hi-text)}
+.hx:before{content:"";position:absolute;z-index:-1;left:-3px;right:-3px;top:var(--band-top);bottom:var(--band-bottom);background:var(--c);transform:rotate(-.9deg);-webkit-mask:var(--rough) 0 0/100% 100% no-repeat;mask:var(--rough) 0 0/100% 100% no-repeat}
+.buy{margin:14px 24px 0;font-size:13px;line-height:1.5;color:var(--sub)}
+.buy b{display:block;font-size:14.5px;color:var(--fg)}
+.drawer .k{padding:30px 24px 0;font-size:12.5px;font-weight:600;color:var(--sub)}
+.list{margin-top:10px;border-top:1px solid var(--rule2)}
+.list button{display:block;width:100%;padding:12px 24px;font-size:14.5px;font-weight:600;border-bottom:1px solid var(--rule)}
+.list button span{display:block;margin-top:2px;font-size:12.5px;font-weight:400;color:var(--faint)}
+.list button:hover{background:var(--press)}
+.drawer .note{padding:12px 24px 0;font-size:12.5px;line-height:1.5;color:var(--faint)}
+.drawer .promise{margin:22px 24px 0}
+
+/* ---- shortcut sheet, toast ---- */
+.help{position:fixed;inset:0;z-index:30;display:none;place-items:center;background:var(--overlay)}
+body.help-open .help{display:grid}
+.sheet-in{width:min(460px,calc(100% - 32px));padding:22px 26px 20px;background:var(--sheet);border-top:1px solid var(--rule2)}
+.sheet-in .ttl{font-size:22px;font-weight:800;letter-spacing:-.8px}
+.sheet-in dl{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;margin-top:18px;align-items:center}
+.sheet-in dt{display:flex;gap:4px}
+.sheet-in dd{font-size:14px}
+.sheet-in p{margin-top:18px;font-size:12.5px;color:var(--faint)}
+.toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,10px);opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:40;
+  display:flex;align-items:center;gap:16px;min-height:44px;padding:0 16px;border-radius:3px;background:var(--ink);color:var(--on-ink);font-size:14px;font-weight:600;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{font-weight:700;line-height:18px;border-bottom:1.5px solid currentColor}
+
+/* ---- narrower screens ---- */
+@media (max-width:1259px){
+  .layout{grid-template-columns:minmax(290px,330px) minmax(0,560px);grid-template-areas:"month today";column-gap:40px;padding:44px 28px 40px}
+  .rail{display:none}
+  .mtools{display:flex}
+}
+@media (max-width:939px){
+  .layout{grid-template-columns:minmax(0,560px);grid-template-areas:"today" "month";row-gap:48px;padding:24px 16px 48px}
+  #month{position:static}
+  .mtools{display:none}
+  .dd{font-size:58px}
+  .dm{margin-left:12px}
+  .dm .b{font-size:17px}
+  .slot,.slot .pic{width:58px;height:58px}
+  .drawer{width:100%;border-left:0}
+}
+@media (max-width:420px){
+  .cat{width:62px}
+  .t{padding-left:14px;font-size:15.5px}
+  #week b{width:32px;height:28px;line-height:28px;font-size:15px}
+  #month .c{height:56px}
+  .acts button{width:26px}
+}
+@media (max-height:780px) and (min-width:940px){#month{position:static}}
+@media (hover:none),(pointer:coarse){.kh,.hint{display:none}.chadd{opacity:1}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="layout">
+    <main id="today" aria-label="하루">
+      <header class="hd" id="hd"></header>
+      <div class="cn" id="cn"></div>
+      <nav id="week" aria-label="이번 주"></nav>
+      <div id="notice"></div>
+      <div id="cards"></div>
+      <div class="addwrap">
+        <form class="bar" id="addform" autocomplete="off">
+          <div class="field"><div id="mirror" aria-hidden="true"></div><input id="add" type="text" aria-label="할 일 적기" maxlength="200" enterkeyhint="done" spellcheck="false" autocomplete="off"></div>
+          <kbd class="kh" title="/ 를 누르면 바로 적을 수 있어요">/</kbd>
+          <button class="add" type="submit" aria-label="넣기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        </form>
+        <div id="addmeta"></div>
+      </div>
+    </main>
+    <section id="month" aria-label="이달 기록"></section>
+    <aside class="rail" aria-label="단축키">
+      <ul class="hints">
+        <li><span class="keys"><kbd>/</kbd><kbd id="kbd-mod">⌘K</kbd></span>할 일 적기</li>
+        <li><span class="keys"><kbd>j</kbd><kbd>k</kbd></span>위아래로 고르기</li>
+        <li><span class="keys"><kbd>x</kbd></span>했어요</li>
+        <li><span class="keys"><kbd>t</kbd></span>내일로</li>
+        <li><span class="keys"><kbd>Del</kbd></span>지우기</li>
+        <li><span class="keys"><kbd>[</kbd><kbd>]</kbd></span>하루 앞뒤로</li>
+        <li><span class="keys"><kbd>.</kbd></span>오늘로</li>
+        <li><button data-act="help"><span class="keys"><kbd>?</kbd></span>단축키 전부</button></li>
+      </ul>
+    </aside>
+  </div>
+</div>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="설정" aria-hidden="true"></aside>
+<div class="help" id="help"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="photofile" accept="image/*" hidden>
+<input type="file" id="importfile" accept="application/json,.json" hidden>
+<script src="engine.js"></script>
+</body>
+</html>
